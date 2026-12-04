@@ -7,6 +7,8 @@
 Все расчёты — на клиенте, по алгоритмам NOAA. Сервер не нужен: `index.html` работает
 двойным щелчком из проводника.
 
+**Опубликованная версия:** https://gordeevvn.github.io/sunlight-day/
+
 ## Как открыть
 
 1. Откройте `index.html` в браузере (двойной щелчок или «Открыть с помощью → Chrome»).
@@ -123,25 +125,28 @@ build.mjs         конфигурация esbuild
 
 ## Публикация на GitHub Pages
 
-Сайт статический, сборка уже лежит в репозитории, поэтому достаточно выложить папку:
+Сайт уже опубликован: https://gordeevvn.github.io/sunlight-day/
+(репозиторий https://github.com/GordeevVN/sunlight-day, ветка `main`, корень).
+
+Сайт статический, собранный `app.js` лежит в репозитории, поэтому Pages раздаёт файлы
+напрямую — никакой сборки на сервере не нужно. Чтобы обновить сайт, достаточно запушить
+изменения в `main`:
 
 ```bash
-git init
 git add .
-git commit -m "Где темнеет: глобус светового дня"
-git branch -M main
-git remote add origin https://github.com/<user>/<repo>.git
-git push -u origin main
+git commit -m "что изменилось"
+git push
 ```
 
-Затем в GitHub: **Settings → Pages → Source: Deploy from a branch → main / (root)**.
-Через минуту сайт будет на `https://<user>.github.io/<repo>/`.
+Pages пересоберётся автоматически за минуту. Настройка (если понадобится заново):
+**Settings → Pages → Source: Deploy from a branch → main / (root)**.
 
-`node_modules` в репозиторий не нужен — добавьте `.gitignore`:
+`node_modules` в репозиторий не нужен — он исключён через `.gitignore`:
 
 ```
 node_modules/
 .playwright-mcp/
+*.log
 ```
 
 Если сайт лежит в подпапке (`/<repo>/`), пути в `index.html` относительные, так что
