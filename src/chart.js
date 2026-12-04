@@ -1,4 +1,5 @@
-import { MONTHS_SHORT, fmtDateShort, fmtDuration } from './geo.js';
+import { monthShort, fmtDateShort, fmtDuration } from './geo.js';
+import { t } from './i18n.js';
 
 const W = 400;
 const H = 176;
@@ -45,17 +46,17 @@ export function createChart(container, { onScrub }) {
     const ticks = monthTicks();
     const grid = [0, 6, 12, 18, 24];
 
-    let out = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="Длина светового дня по месяцам">`;
+    let out = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="${t('chartAria')}">`;
 
     // сетка
     for (const h of grid) {
       out += `<line x1="${ML}" x2="${W - MR}" y1="${yOf(h)}" y2="${yOf(h)}" class="ch-grid${h === 12 ? ' ch-grid-mid' : ''}"/>`;
-      out += `<text x="${ML - 5}" y="${yOf(h) + 3}" class="ch-axis" text-anchor="end">${h}ч</text>`;
+      out += `<text x="${ML - 5}" y="${yOf(h) + 3}" class="ch-axis" text-anchor="end">${t('hourTick', { h })}</text>`;
     }
     // границы месяцев
     for (const t of ticks) {
       out += `<line x1="${xOf(t.doy)}" x2="${xOf(t.doy)}" y1="${MT}" y2="${H - MB}" class="ch-month"/>`;
-      out += `<text x="${xOf(t.doy) + 3}" y="${H - MB + 13}" class="ch-month-label">${MONTHS_SHORT[t.month]}</text>`;
+      out += `<text x="${xOf(t.doy) + 3}" y="${H - MB + 13}" class="ch-month-label">${monthShort(t.month)}</text>`;
     }
 
     // кривые

@@ -120,9 +120,12 @@ button { font-family: inherit; }
 .btn:hover { background: var(--card-strong); border-color: var(--line-strong); }
 .btn:active { transform: translateY(1px); }
 .btn-icon { width: 34px; padding: 7px 0; text-align: center; }
+.btn-lang { min-width: 44px; padding: 7px 8px; font-weight: 600; font-size: 12px; letter-spacing: 0.03em; }
 .btn-wide { width: 100%; margin-top: 8px; }
 
 /* ---------- сцена ---------- */
+html.i18n-wait .app { opacity: 0; }
+
 .stage {
   flex: 1 1 auto;
   min-height: 0;

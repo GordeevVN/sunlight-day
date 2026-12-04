@@ -1,4 +1,5 @@
 import { DEG, isLeapYear } from './astro.js';
+import { getLang } from './i18n.js';
 
 /** lat/lon (градусы) -> декартовы координаты на сфере радиуса r.
  *  Совместимо с UV-развёрткой THREE.SphereGeometry: u = (lon+180)/360, v = (90-lat)/180. */
@@ -28,49 +29,72 @@ export function distanceKm(lat1, lon1, lat2, lon2) {
   return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
-/* ---------- форматирование ---------- */
+/* ---------- форматирование (зависит от языка) ---------- */
 
-const nf = (n) => String(Math.round(Math.abs(n)));
+const MONTHS_GEN = {
+  ru: ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
+       'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'],
+  en: ['January', 'February', 'March', 'April', 'May', 'June',
+       'July', 'August', 'September', 'October', 'November', 'December'],
+};
+
+const MONTHS_SHORT_BY_LANG = {
+  ru: ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'],
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+};
+
+const COMPASS = {
+  ru: { n: 'с.ш.', s: 'ю.ш.', e: 'в.д.', w: 'з.д.' },
+  en: { n: 'N', s: 'S', e: 'E', w: 'W' },
+};
+
+const UNITS = {
+  ru: { h: 'ч', min: 'мин' },
+  en: { h: 'h', min: 'min' },
+};
 
 export function fmtCoord(lat, lon) {
-  const ns = lat >= 0 ? 'с.ш.' : 'ю.ш.';
-  const ew = lon >= 0 ? 'в.д.' : 'з.д.';
+  const c = COMPASS[getLang()];
+  const ns = lat >= 0 ? c.n : c.s;
+  const ew = lon >= 0 ? c.e : c.w;
   return `${Math.abs(lat).toFixed(2)}° ${ns}, ${Math.abs(lon).toFixed(2)}° ${ew}`;
 }
 
-/** Длительность в мс -> "9 ч 12 мин" / "47 мин" */
+/** Длительность в мс -> "9 ч 12 мин" / "9 h 12 min" */
 export function fmtDuration(ms) {
   if (ms == null || !isFinite(ms)) return '—';
+  const u = UNITS[getLang()];
   const total = Math.round(ms / 60000);
   const h = Math.floor(total / 60);
   const m = total % 60;
-  if (h <= 0) return `${m} мин`;
-  return `${h} ч ${String(m).padStart(2, '0')} мин`;
+  if (h <= 0) return `${m} ${u.min}`;
+  return `${h} ${u.h} ${String(m).padStart(2, '0')} ${u.min}`;
 }
 
-/** Длительность в минутах со знаком: "+2 мин" / "−1 мин" */
+/** Длительность в минутах со знаком: "+2 мин" / "+2 min" */
 export function fmtDeltaMin(min) {
   if (min == null || !isFinite(min)) return '—';
   const r = Math.round(min);
-  if (r === 0) return '0 мин';
-  return `${r > 0 ? '+' : '−'}${Math.abs(r)} мин`;
+  if (r === 0) return `0 ${UNITS[getLang()].min}`;
+  return `${r > 0 ? '+' : '−'}${Math.abs(r)} ${UNITS[getLang()].min}`;
 }
 
-const MONTHS_RU = [
-  'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
-  'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря',
-];
-export const MONTHS_SHORT = [
-  'янв', 'фев', 'мар', 'апр', 'май', 'июн',
-  'июл', 'авг', 'сен', 'окт', 'ноя', 'дек',
-];
+export function monthShort(m) {
+  return MONTHS_SHORT_BY_LANG[getLang()][m];
+}
 
-export function fmtDateRu(year, month, day) {
-  return `${day} ${MONTHS_RU[month]} ${year}`;
+export function monthLong(m) {
+  return MONTHS_GEN[getLang()][m];
+}
+
+export function fmtDate(year, month, day) {
+  if (getLang() === 'en') return `${MONTHS_GEN.en[month]} ${day}, ${year}`;
+  return `${day} ${MONTHS_GEN.ru[month]} ${year}`;
 }
 
 export function fmtDateShort(month, day) {
-  return `${day} ${MONTHS_SHORT[month]}`;
+  if (getLang() === 'en') return `${MONTHS_SHORT_BY_LANG.en[month]} ${day}`;
+  return `${day} ${MONTHS_SHORT_BY_LANG.ru[month]}`;
 }
 
 /** Склонение слова по числу: plural(3, ['день','дня','дней']) */

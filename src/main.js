@@ -14,10 +14,11 @@ import {
   fmtCoord,
   fmtDuration,
   fmtDeltaMin,
-  fmtDateRu,
+  fmtDate,
   distanceKm,
-  MONTHS_SHORT,
+  monthShort,
 } from './geo.js';
+import { t, getLang, setLang, pickInitialLang } from './i18n.js';
 
 const COLOR_A = '#ffb545';
 const COLOR_B = '#4dd2ff';
@@ -25,21 +26,49 @@ const DAY_MS = 86400000;
 // Насколько далеко от клика может быть город, чтобы «прилипнуть» к нему
 const SNAP_KM = 300;
 
-const regionNames = (() => {
-  try {
-    return new Intl.DisplayNames(['ru'], { type: 'region' });
-  } catch {
-    return null;
-  }
-})();
+let regionNames = null;
+let regionLang = null;
 
 function countryName(cc) {
   if (!cc) return '';
+  if (!regionNames || regionLang !== getLang()) {
+    regionLang = getLang();
+    try {
+      regionNames = new Intl.DisplayNames([regionLang], { type: 'region' });
+    } catch {
+      regionNames = null;
+    }
+  }
   try {
     return regionNames?.of(cc) || cc;
   } catch {
     return cc;
   }
+}
+
+/** Название точки на языке интерфейса. */
+function nameOf(p) {
+  if (!p) return '';
+  if (p.kind === 'point') return t('pointOnMap');
+  return p.names?.[getLang()] || p.names?.en || p.names?.ru || p.name || '';
+}
+
+/** Подпись под названием: страна, координаты, привязка к городу. */
+function pointSub(p) {
+  if (!p) return '';
+  if (p.kind === 'point') {
+    let s = fmtCoord(p.lat, p.lon);
+    if (p.near) s += ` · ${t('nearNote', { name: nameOf(p.near), km: Math.round(p.near.km) })}`;
+    return s;
+  }
+  const parts = [];
+  if (p.admin) parts.push(p.admin);
+  const c = countryName(p.cc);
+  if (c) parts.push(c);
+  if (p.start) parts.push(t('startSub'));
+  let s = parts.join(' · ');
+  if (p.snappedKm >= 2) s += ` · ${t('snapNote', { km: p.snappedKm })}`;
+  return s;
 }
 
 const $ = (id) => document.getElementById(id);
@@ -64,6 +93,7 @@ const el = {
   monthsScale: $('monthsScale'),
   playBtn: $('playBtn'),
   nowBtn: $('nowBtn'),
+  langBtn: $('langBtn'),
   globeHint: document.querySelector('.globe-hint'),
   themeBtn: $('themeBtn'),
   chart: $('chart'),
@@ -81,11 +111,12 @@ const state = {
   compare: false,
   active: 'A',
   A: {
-    name: 'Москва',
-    sub: 'Россия · стартовая точка',
+    names: { ru: 'Москва', en: 'Moscow' },
+    kind: 'city',
+    cc: 'RU',
+    start: true,
     lat: 55.7558,
     lon: 37.6173,
-    cc: 'RU',
   },
   B: null,
 };
@@ -159,11 +190,11 @@ function nextEvent(p) {
     const dt = dateFromDayOfYear(state.year, doy);
     const t = sunTimesForDate(dt.year, dt.month, dt.day, p.lat, p.lon);
     if (t.civil.state === 'normal') {
-      list.push({ at: t.civil.rise, label: 'рассвета' });
-      list.push({ at: t.civil.set, label: 'темноты' });
+      list.push({ at: t.civil.rise, label: 'eventDawn' });
+      list.push({ at: t.civil.set, label: 'eventDark' });
     } else if (t.sun.state === 'normal') {
-      list.push({ at: t.sun.rise, label: 'восхода' });
-      list.push({ at: t.sun.set, label: 'заката' });
+      list.push({ at: t.sun.rise, label: 'eventSunrise' });
+      list.push({ at: t.sun.set, label: 'eventSunset' });
     }
   }
   return list.filter((x) => x.at > state.instant).sort((a, b) => a.at - b.at)[0] || null;
@@ -173,29 +204,32 @@ function nextEvent(p) {
 function statusChip(info) {
   const alt = info.alt;
   let cls = 'is-night';
-  let text = 'Темно';
+  let text = t('statusDark');
   if (alt >= 0) {
     cls = 'is-day';
-    text = 'Светло';
+    text = t('statusLight');
   } else if (alt > -6) {
     cls = 'is-twilight';
-    text = 'Сумерки';
+    text = t('statusTwilight');
   } else if (alt < -18) {
-    text = 'Глубокая ночь';
+    text = t('statusDeepNight');
   }
-  const deg = `${alt >= 0 ? '+' : '−'}${Math.abs(alt).toFixed(1)}°`.replace('+', alt >= 0 ? '+' : '');
+  const deg = `${alt >= 0 ? '+' : '−'}${Math.abs(alt).toFixed(1)}°`;
   const next = info.nextEvent
-    ? ` · до ${info.nextEvent.label} ${fmtDuration(info.nextEvent.at - state.instant)}`
+    ? ` · ${t('untilEvent', {
+        event: t(info.nextEvent.label),
+        dur: fmtDuration(info.nextEvent.at - state.instant),
+      })}`
     : '';
-  return `<span class="status ${cls}">${text}, Солнце ${deg}${next}</span>`;
+  return `<span class="status ${cls}">${text}, ${t('sunAlt', { deg })}${next}</span>`;
 }
 
 function timeCell(ms, key) {
   if (ms == null) return '—';
   const k = localKey(ms);
   let note = '';
-  if (k < key) note = '<small>накануне</small>';
-  else if (k > key) note = '<small>след. дн.</small>';
+  if (k < key) note = `<small>${t('prevDay')}</small>`;
+  else if (k > key) note = `<small>${t('nextDay')}</small>`;
   return `${tzTime(ms)}${note}`;
 }
 
@@ -204,15 +238,15 @@ function cardHtml(id, p, info, diff) {
   const color = id === 'A' ? COLOR_A : COLOR_B;
   const rows = [];
 
-  rows.push(['Светлеет', timeCell(info.t.civil.rise, key), 'конец сумерек']);
-  rows.push(['Восход', timeCell(info.t.sun.rise, key), '']);
+  rows.push([t('rowLight'), timeCell(info.t.civil.rise, key), t('hintTwilightEnd')]);
+  rows.push([t('rowSunrise'), timeCell(info.t.sun.rise, key), '']);
   rows.push([
-    'Солнечный полдень',
+    t('rowNoon'),
     `${tzTime(info.t.solarNoon)}<small>${info.t.noonAltitude >= 0 ? '' : '−'}${Math.abs(info.t.noonAltitude).toFixed(1)}°</small>`,
     '',
   ]);
-  rows.push(['Закат', timeCell(info.t.sun.set, key), '']);
-  rows.push(['Темнеет', timeCell(info.t.civil.set, key), 'начало сумерек']);
+  rows.push([t('rowSunset'), timeCell(info.t.sun.set, key), '']);
+  rows.push([t('rowDark'), timeCell(info.t.civil.set, key), t('hintTwilightStart')]);
 
   const rowsHtml = rows
     .map(
@@ -221,29 +255,28 @@ function cardHtml(id, p, info, diff) {
     )
     .join('');
 
-  const polarSun = info.t.sun.state !== 'normal';
   const dayLenText =
-    info.t.sun.state === 'day' ? '24 ч (полярный день)' :
-    info.t.sun.state === 'night' ? '0 ч (полярная ночь)' :
+    info.t.sun.state === 'day' ? t('polarDay24') :
+    info.t.sun.state === 'night' ? t('polarNight0') :
     fmtDuration(info.dayLength);
 
   return `
     <div class="card-head" data-slot="${id}">
       <span class="dot" style="background:${color}"></span>
       <div class="card-title">
-        <h3>${escapeHtml(p.name)}</h3>
-        <p>${escapeHtml(p.sub || fmtCoord(p.lat, p.lon))}</p>
+        <h3>${escapeHtml(nameOf(p))}</h3>
+        <p>${escapeHtml(pointSub(p))}</p>
       </div>
-      ${id === 'B' ? '<button class="card-remove" type="button" data-remove="B" aria-label="Убрать">×</button>' : ''}
+      ${id === 'B' ? `<button class="card-remove" type="button" data-remove="B" aria-label="${t('remove')}">×</button>` : ''}
     </div>
     ${statusChip(info)}
     <dl class="rows">
       ${rowsHtml}
-      <div class="row row-main"><dt>Длина светового дня</dt><dd>${dayLenText}</dd></div>
-      <div class="row"><dt>Светлое время (с сумерками)</dt><dd>${
-        info.t.civil.state === 'day' ? '24 ч' : fmtDuration(info.lightLength)
+      <div class="row row-main"><dt>${t('dayLength')}</dt><dd>${dayLenText}</dd></div>
+      <div class="row"><dt>${t('lightTime')}</dt><dd>${
+        info.t.civil.state === 'day' ? t('hours24') : fmtDuration(info.lightLength)
       }</dd></div>
-      <div class="row"><dt>Изменение за сутки</dt><dd>${
+      <div class="row"><dt>${t('dayChange')}</dt><dd>${
         info.deltaMin == null ? '—' : fmtDeltaMin(info.deltaMin)
       }</dd></div>
     </dl>
@@ -282,9 +315,9 @@ function yearSeries(p) {
 }
 
 function rebuildChart() {
-  const series = [{ id: 'A', name: state.A.name, color: COLOR_A, values: yearSeries(state.A) }];
+  const series = [{ id: 'A', name: nameOf(state.A), color: COLOR_A, values: yearSeries(state.A) }];
   if (state.compare && state.B) {
-    series.push({ id: 'B', name: state.B.name, color: COLOR_B, values: yearSeries(state.B) });
+    series.push({ id: 'B', name: nameOf(state.B), color: COLOR_B, values: yearSeries(state.B) });
   }
   chart.build({ year: state.year, days: yearDays(state.year), series, doy: state.doy });
   chart.setCursor(state.doy);
@@ -307,29 +340,47 @@ try {
       // клик рядом с городом — выбираем город, а не безликую точку
       if (near && near.d <= SNAP_KM) {
         const city = near.city;
-        const sub =
-          km >= 2
-            ? `${countryName(city.cc)} · ближайший город, ${km} км от места клика`
-            : countryName(city.cc);
         setPoint(
           slot,
-          { name: city.name, sub, lat: city.lat, lon: city.lon, cc: city.cc, snapped: km >= 2 },
+          {
+            kind: 'city',
+            names: { ru: city.name, en: city.en },
+            cc: city.cc,
+            lat: city.lat,
+            lon: city.lon,
+            snappedKm: km,
+          },
           { fromGlobe: true }
         );
         return;
       }
 
-      const sub = `${fmtCoord(lat, lon)}${
-        near ? ` · ближайший город ${near.city.name}, ${Math.round(near.d)} км` : ''
-      }`;
       const short = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`;
-      setPoint(slot, { name: 'Точка на карте', short, sub, lat, lon, cc: null }, { fromGlobe: true });
+      setPoint(
+        slot,
+        {
+          kind: 'point',
+          short,
+          lat,
+          lon,
+          cc: null,
+          near: near
+            ? {
+                kind: 'city',
+                names: { ru: near.city.name, en: near.city.en },
+                lat: near.city.lat,
+                lon: near.city.lon,
+                km: near.d,
+              }
+            : null,
+        },
+        { fromGlobe: true }
+      );
     },
   });
 } catch (err) {
   console.error('WebGL:', err);
-  el.globeHost.innerHTML =
-    '<div class="globe-fallback">3D-глобус не запустился в этом браузере.<br>Всё остальное работает: выбирайте города поиском, цифры и график справа обновляются.</div>';
+  el.globeHost.innerHTML = `<div class="globe-fallback">${t('webglFail')}</div>`;
 }
 
 function nearestCity(lat, lon) {
@@ -358,7 +409,7 @@ function setPoint(slot, p, opts = {}) {
   if (slot === 'A') globe?.flyTo(p.lat, p.lon);
   if (opts.fromGlobe) {
     const input = slot === 'A' ? el.inputA : el.inputB;
-    input.value = p.name === 'Точка на карте' ? '' : p.name;
+    input.value = p.kind === 'point' ? '' : nameOf(p);
   }
   update(true);
 }
@@ -371,9 +422,11 @@ function update(forceChart = false) {
   const sp = subsolarPoint(state.instant);
   globe?.setSun(sp.lat, sp.lon);
 
-  const labels = [{ id: 'A', lat: state.A.lat, lon: state.A.lon, color: COLOR_A, label: state.A.short || state.A.name }];
+  const labels = [
+    { id: 'A', lat: state.A.lat, lon: state.A.lon, color: COLOR_A, label: state.A.short || nameOf(state.A) },
+  ];
   if (state.compare && state.B) {
-    labels.push({ id: 'B', lat: state.B.lat, lon: state.B.lon, color: COLOR_B, label: state.B.short || state.B.name });
+    labels.push({ id: 'B', lat: state.B.lat, lon: state.B.lon, color: COLOR_B, label: state.B.short || nameOf(state.B) });
   }
   globe?.setPoints(labels);
 
@@ -387,11 +440,12 @@ function update(forceChart = false) {
     const delta = infoB.dayLength - infoA.dayLength;
     const minDelta = Math.round(Math.abs(delta) / 60000);
     if (minDelta >= 1) {
+      const dur = fmtDuration(Math.abs(delta));
       diff = delta > 0
-        ? `В ${state.B.name} день длиннее на ${fmtDuration(Math.abs(delta))}`
-        : `В ${state.B.name} день короче на ${fmtDuration(Math.abs(delta))}`;
+        ? t('diffLonger', { name: nameOf(state.B), dur })
+        : t('diffShorter', { name: nameOf(state.B), dur });
     } else {
-      diff = `Длина дня почти совпадает`;
+      diff = t('diffSame');
     }
   }
 
@@ -403,15 +457,15 @@ function update(forceChart = false) {
     el.cardB.classList.toggle('is-active', state.active === 'B');
   } else if (state.compare) {
     el.cardB.hidden = false;
-    el.cardB.innerHTML = `<div class="card-placeholder">Выберите второй город — здесь появятся его цифры и разница с городом A.</div>`;
+    el.cardB.innerHTML = `<div class="card-placeholder">${t('pickSecondCity')}</div>`;
     el.cardB.classList.toggle('is-active', state.active === 'B');
   } else {
     el.cardB.hidden = true;
   }
 
   el.globeHint.textContent = state.compare
-    ? `Колесо — зум · клик — ближайший город в точку ${state.active}`
-    : 'Колесо — зум · клик — ближайший город';
+    ? t('globeHintCompare', { slot: state.active })
+    : t('globeHintShort');
 
   const key = `${state.year}|${state.A.lat}|${state.A.lon}|${state.compare && state.B ? `${state.B.lat},${state.B.lon}` : ''}`;
   if (forceChart || key !== chartKey) {
@@ -429,8 +483,8 @@ function syncDayUI() {
   const max = daysInYear(state.year);
   el.daySlider.max = max;
   el.daySlider.value = state.doy;
-  el.tbDate.textContent = fmtDateRu(d.year, d.month, d.day);
-  el.tbDoy.textContent = `день ${state.doy} из ${max}`;
+  el.tbDate.textContent = fmtDate(d.year, d.month, d.day);
+  el.tbDoy.textContent = t('dayOf', { n: state.doy, max });
   el.yearInput.value = state.year;
 }
 
@@ -440,7 +494,7 @@ function buildMonths() {
   el.monthsScale.innerHTML = starts
     .map((m) => {
       const pos = ((m.doy - 1) / (n - 1)) * 100;
-      return `<span style="left:${pos}%">${MONTHS_SHORT[m.month]}</span>`;
+      return `<span style="left:${pos}%">${monthShort(m.month)}</span>`;
     })
     .join('');
 }
@@ -453,21 +507,19 @@ function localSearch(q) {
   if (!n) return [];
 
   const hits = [];
-  const consider = (name, nm, en, em, lat, lon, cc, pop, sub) => {
+  const consider = (names, nm, em, lat, lon, cc, pop) => {
     let rank = -1;
-    if (nm.startsWith(n)) rank = 0;
-    else if (em.startsWith(n)) rank = 1;
-    else if (nm.includes(n)) rank = 2;
-    else if (em.includes(n)) rank = 3;
+    if (nm.startsWith(n) || em.startsWith(n)) rank = 0;
+    else if (nm.includes(n) || em.includes(n)) rank = 1;
     if (rank < 0) return;
-    hits.push({ name, sub, cc, lat, lon, rank, pop });
+    hits.push({ names, cc, lat, lon, rank, pop });
   };
 
   // большая база GeoNames: находится почти любой город, в том числе без сети
-  for (const c of allCities()) consider(c.name, c.n, c.en, c.ne, c.lat, c.lon, c.cc, c.pop, null);
+  for (const c of allCities()) consider({ ru: c.name, en: c.en }, c.n, c.ne, c.lat, c.lon, c.cc, c.pop);
 
-  // курируемый список: короткие знакомые названия и страны по-русски
-  for (const c of CITIES) consider(c.ru, norm(c.ru), c.en, norm(c.en), c.lat, c.lon, c.cc, 0, c.c);
+  // курируемый список: короткие знакомые названия
+  for (const c of CITIES) consider({ ru: c.ru, en: c.en }, norm(c.ru), norm(c.en), c.lat, c.lon, c.cc, 0);
 
   hits.sort((a, b) => a.rank - b.rank || b.pop - a.pop);
 
@@ -479,8 +531,8 @@ function localSearch(q) {
   }
 
   return out.map((h) => ({
-    name: h.name,
-    sub: h.sub || `${countryName(h.cc)} · ${h.lat.toFixed(1)}, ${h.lon.toFixed(1)}`,
+    names: h.names,
+    sub: `${countryName(h.cc)} · ${h.lat.toFixed(1)}, ${h.lon.toFixed(1)}`,
     cc: h.cc,
     lat: h.lat,
     lon: h.lon,
@@ -488,18 +540,17 @@ function localSearch(q) {
 }
 
 async function apiSearch(q, signal) {
-  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=ru&format=json`;
+  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=${getLang()}&format=json`;
   const res = await fetch(url, { signal });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
   return (data.results || []).map((r) => ({
-    name: r.name,
+    names: { [getLang()]: r.name },
+    admin: r.admin1 || null,
     sub: [r.admin1, r.country].filter(Boolean).join(', '),
     cc: r.country_code,
     lat: r.latitude,
     lon: r.longitude,
-    country: r.country,
-    population: r.population,
   }));
 }
 
@@ -521,7 +572,7 @@ function setupSearch(input, resultsEl, slot) {
 
   const paint = () => {
     if (!items.length) {
-      resultsEl.innerHTML = `<div class="r-empty">Ничего не найдено</div>`;
+      resultsEl.innerHTML = `<div class="r-empty">${t('nothingFound')}</div>`;
       resultsEl.hidden = false;
       return;
     }
@@ -529,7 +580,7 @@ function setupSearch(input, resultsEl, slot) {
       .map(
         (it, i) =>
           `<button type="button" data-i="${i}">${ccBadge(it.cc)}<span><span class="r-name">${escapeHtml(
-            it.name
+            it.names?.[getLang()] || it.names?.en || it.names?.ru || ''
           )}</span><span class="r-sub">${escapeHtml(it.sub || '')}</span></span></button>`
       )
       .join('');
@@ -538,14 +589,15 @@ function setupSearch(input, resultsEl, slot) {
 
   const choose = (it) => {
     if (!it) return;
-    input.value = it.name;
+    input.value = it.names?.[getLang()] || it.names?.en || it.names?.ru || '';
     close();
     setPoint(slot, {
-      name: it.name,
-      sub: [it.sub, fmtCoord(it.lat, it.lon)].filter(Boolean).join(' · '),
+      kind: 'city',
+      names: it.names,
+      admin: it.admin || null,
+      cc: it.cc,
       lat: it.lat,
       lon: it.lon,
-      cc: it.cc,
     });
   };
 
@@ -616,11 +668,56 @@ function setupSearch(input, resultsEl, slot) {
   input.addEventListener('blur', () => setTimeout(close, 120));
 }
 
+/* ---------- язык ---------- */
+function applyStatic() {
+  const lang = getLang();
+  document.documentElement.lang = lang;
+  document.title = t('appTitle');
+  const md = document.querySelector('meta[name="description"]');
+  if (md) md.content = t('appDesc');
+
+  document.querySelectorAll('[data-i18n]').forEach((n) => {
+    n.textContent = t(n.dataset.i18n);
+  });
+  document.querySelectorAll('[data-i18n-html]').forEach((n) => {
+    n.innerHTML = t(n.dataset.i18nHtml);
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((n) => {
+    n.placeholder = t(n.dataset.i18nPlaceholder);
+  });
+  document.querySelectorAll('[data-i18n-title]').forEach((n) => {
+    n.title = t(n.dataset.i18nTitle);
+  });
+  document.querySelectorAll('[data-i18n-aria]').forEach((n) => {
+    n.setAttribute('aria-label', t(n.dataset.i18nAria));
+  });
+
+  el.langBtn.textContent = lang === 'ru' ? 'EN' : 'RU';
+  el.langBtn.title = t('langTitle');
+  el.langBtn.setAttribute('aria-label', t('langTitle'));
+  document.documentElement.classList.remove('i18n-wait');
+}
+
+function switchLang(next) {
+  setLang(next);
+  try {
+    localStorage.setItem('gd-lang', next);
+  } catch {}
+  applyStatic();
+  el.compareBtn.textContent = state.compare ? t('compareRemove') : t('compareAdd');
+  applyTheme(document.body.dataset.theme || 'dark');
+  if (el.inputA.value.trim() && state.A.kind !== 'point') el.inputA.value = nameOf(state.A);
+  if (el.inputB.value.trim() && state.B && state.B.kind !== 'point') el.inputB.value = nameOf(state.B);
+  buildMonths();
+  syncDayUI();
+  update(true);
+}
+
 /* ---------- тема ---------- */
 function applyTheme(theme) {
   document.body.dataset.theme = theme;
   el.themeBtn.querySelector('.theme-icon').textContent = theme === 'dark' ? '☾' : '☀';
-  el.themeBtn.title = theme === 'dark' ? 'Сейчас тёмная тема' : 'Сейчас светлая тема';
+  el.themeBtn.title = theme === 'dark' ? t('themeIsDark') : t('themeIsLight');
   try {
     localStorage.setItem('gd-theme', theme);
   } catch {}
@@ -701,10 +798,14 @@ el.themeBtn.addEventListener('click', () => {
   applyTheme(document.body.dataset.theme === 'dark' ? 'light' : 'dark');
 });
 
+el.langBtn.addEventListener('click', () => {
+  switchLang(getLang() === 'ru' ? 'en' : 'ru');
+});
+
 el.compareBtn.addEventListener('click', () => {
   state.compare = !state.compare;
   el.searchB.hidden = !state.compare;
-  el.compareBtn.textContent = state.compare ? '－ Убрать сравнение' : '＋ Сравнить с другим городом';
+  el.compareBtn.textContent = state.compare ? t('compareRemove') : t('compareAdd');
   if (state.compare) {
     state.active = 'B';
     setTimeout(() => el.inputB.focus(), 30);
@@ -748,6 +849,12 @@ document.addEventListener('keydown', (e) => {
 
 /* ---------- старт ---------- */
 function init() {
+  let store = null;
+  try {
+    store = window.localStorage;
+  } catch {}
+  setLang(pickInitialLang(location.search, store));
+  applyStatic();
   initTheme();
   el.tzName.textContent = state.tz;
   el.timeSlider.value = state.minute;

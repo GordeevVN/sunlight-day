@@ -2,6 +2,20 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<script>
+/* Язык до загрузки бандла: убирает мигание русского текста у англоязычных посетителей. */
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('lang');
+    var s = localStorage.getItem('gd-lang');
+    var n = (navigator.language || '').toLowerCase();
+    var l = q === 'ru' || q === 'en' ? q : s === 'ru' || s === 'en' ? s : n.indexOf('ru') === 0 ? 'ru' : 'en';
+    document.documentElement.lang = l;
+    if (l === 'en') document.documentElement.classList.add('i18n-wait');
+    setTimeout(function () { document.documentElement.classList.remove('i18n-wait'); }, 3000);
+  } catch (e) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Где темнеет — световой день на глобусе</title>
 <meta name="description" content="Выберите город или точку на глобусе и смотрите, когда темнеет и светлеет в любой день года.">
@@ -14,13 +28,14 @@
     <div class="brand">
       <span class="brand-mark" aria-hidden="true"></span>
       <div class="brand-text">
-        <h1>Где темнеет</h1>
-        <p>световой день в любой точке планеты</p>
+        <h1 data-i18n="brandTitle">Где темнеет</h1>
+        <p data-i18n="brandSub">световой день в любой точке планеты</p>
       </div>
     </div>
     <div class="topbar-actions">
-      <button id="nowBtn" class="btn btn-ghost" type="button" title="Сегодняшний день и текущее время">Сейчас</button>
-      <button id="themeBtn" class="btn btn-ghost btn-icon" type="button" aria-label="Переключить тему" title="Тема">
+      <button id="nowBtn" class="btn btn-ghost" type="button" data-i18n="now" data-i18n-title="nowTitle" title="Сегодняшний день и текущее время">Сейчас</button>
+      <button id="langBtn" class="btn btn-ghost btn-lang" type="button" title="Сменить язык" aria-label="Сменить язык">EN</button>
+      <button id="themeBtn" class="btn btn-ghost btn-icon" type="button" data-i18n-aria="themeAria" aria-label="Переключить тему" title="Тема">
         <span class="theme-icon">☾</span>
       </button>
     </div>
@@ -29,28 +44,28 @@
   <main class="stage">
     <section class="globe-area" id="globeArea">
       <div class="globe-host" id="globeHost"></div>
-      <div class="globe-hint">Колесо — зум · перетаскивание — вращение · клик — поставить точку</div>
+      <div class="globe-hint" data-i18n="globeHint">Колесо — зум · перетаскивание — вращение · клик — поставить точку</div>
 
       <div class="timebar" id="timebar">
         <div class="tb-row tb-top">
-          <button id="playBtn" class="play" type="button" aria-label="Проиграть год">▶</button>
+          <button id="playBtn" class="play" type="button" data-i18n-aria="playAria" aria-label="Проиграть год">▶</button>
           <div class="tb-date">
             <b id="tbDate">—</b>
             <span id="tbDoy">—</span>
           </div>
-          <label class="tb-year">год
+          <label class="tb-year"><span data-i18n="yearLabel">год</span>
             <input id="yearInput" type="number" min="1900" max="2100" step="1" inputmode="numeric">
           </label>
         </div>
 
         <div class="slider-wrap">
-          <input id="daySlider" class="range range-day" type="range" min="1" max="365" step="1" value="1" aria-label="День года">
+          <input id="daySlider" class="range range-day" type="range" min="1" max="365" step="1" value="1" data-i18n-aria="dayAria" aria-label="День года">
           <div class="months" id="monthsScale" aria-hidden="true"></div>
         </div>
 
         <div class="tb-row tb-bottom">
-          <span class="tb-label">Время суток <small>ваше</small></span>
-          <input id="timeSlider" class="range range-time" type="range" min="0" max="1439" step="5" value="720" aria-label="Время суток">
+          <span class="tb-label"><span data-i18n="timeLabel">Время суток</span> <small data-i18n="timeYour">ваше</small></span>
+          <input id="timeSlider" class="range range-time" type="range" min="0" max="1439" step="5" value="720" data-i18n-aria="timeAria" aria-label="Время суток">
           <b id="timeValue">12:00</b>
         </div>
       </div>
@@ -60,15 +75,15 @@
       <div class="search-block">
         <div class="search" id="searchA" data-for="A">
           <span class="search-dot dot-a"></span>
-          <input id="inputA" type="search" placeholder="Город A — начните вводить название" autocomplete="off" spellcheck="false">
+          <input id="inputA" type="search" data-i18n-placeholder="cityAPlaceholder" placeholder="Город A — начните вводить название" autocomplete="off" spellcheck="false">
           <div class="results" hidden></div>
         </div>
         <div class="search" id="searchB" data-for="B" hidden>
           <span class="search-dot dot-b"></span>
-          <input id="inputB" type="search" placeholder="Город B — для сравнения" autocomplete="off" spellcheck="false">
+          <input id="inputB" type="search" data-i18n-placeholder="cityBPlaceholder" placeholder="Город B — для сравнения" autocomplete="off" spellcheck="false">
           <div class="results" hidden></div>
         </div>
-        <button id="compareBtn" class="btn btn-wide" type="button">＋ Сравнить с другим городом</button>
+        <button id="compareBtn" class="btn btn-wide" type="button" data-i18n="compareAdd">＋ Сравнить с другим городом</button>
       </div>
 
       <div class="cards" id="cards">
@@ -77,19 +92,19 @@
       </div>
       <section class="chart-section">
         <div class="chart-head">
-          <h2>Длина светового дня</h2>
+          <h2 data-i18n="chartTitle">Длина светового дня</h2>
           <span class="chart-legend" id="chartLegend"></span>
         </div>
         <div class="chart" id="chart"></div>
-        <p class="chart-note">Тяните по графику, чтобы менять день. Клик по точке на графике = выбор даты.</p>
+        <p class="chart-note" data-i18n="chartNote">Тяните по графику, чтобы менять день. Клик по точке на графике = выбор даты.</p>
       </section>
 
       <footer class="panel-foot">
-        <p>Время показано в вашем часовом поясе: <b id="tzName">—</b>.</p>
-        <p>«Темнеет» / «Светлеет» — конец и начало гражданских сумерек (Солнце ниже 6° под горизонтом).
+        <p><span data-i18n="footTz">Время показано в вашем часовом поясе:</span> <b id="tzName">—</b>.</p>
+        <p data-i18n="footTwilight">«Темнеет» / «Светлеет» — конец и начало гражданских сумерек (Солнце ниже 6° под горизонтом).
         Расчёт по алгоритмам NOAA, точность ±1–2 минуты.</p>
-        <p>Освещение глобуса настоящее: день и ночь, терминатор и полоса сумерек на выбранный момент.</p>
-        <p class="credits">Города — <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0),
+        <p data-i18n="footLight">Освещение глобуса настоящее: день и ночь, терминатор и полоса сумерек на выбранный момент.</p>
+        <p class="credits" data-i18n-html="creditsHtml">Города — <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0),
         контуры стран — <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a>.</p>
       </footer>
     </aside>
