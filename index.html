@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Где темнеет — световой день на глобусе</title>
+<meta name="description" content="Выберите город или точку на глобусе и смотрите, когда темнеет и светлеет в любой день года.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%230b1b2e' stroke='%235ea8ff' stroke-width='2'/%3E%3Cpath d='M2 16h28M16 2c5 4 5 24 0 28M16 2c-5 4-5 24 0 28' stroke='%235ea8ff' stroke-width='1.4' fill='none' opacity='.65'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-theme="dark">
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div class="brand-text">
+        <h1>Где темнеет</h1>
+        <p>световой день в любой точке планеты</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button id="nowBtn" class="btn btn-ghost" type="button" title="Сегодняшний день и текущее время">Сейчас</button>
+      <button id="themeBtn" class="btn btn-ghost btn-icon" type="button" aria-label="Переключить тему" title="Тема">
+        <span class="theme-icon">☾</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="globe-area" id="globeArea">
+      <div class="globe-host" id="globeHost"></div>
+      <div class="globe-hint">Колесо — зум · перетаскивание — вращение · клик — поставить точку</div>
+
+      <div class="timebar" id="timebar">
+        <div class="tb-row tb-top">
+          <button id="playBtn" class="play" type="button" aria-label="Проиграть год">▶</button>
+          <div class="tb-date">
+            <b id="tbDate">—</b>
+            <span id="tbDoy">—</span>
+          </div>
+          <label class="tb-year">год
+            <input id="yearInput" type="number" min="1900" max="2100" step="1" inputmode="numeric">
+          </label>
+        </div>
+
+        <div class="slider-wrap">
+          <input id="daySlider" class="range range-day" type="range" min="1" max="365" step="1" value="1" aria-label="День года">
+          <div class="months" id="monthsScale" aria-hidden="true"></div>
+        </div>
+
+        <div class="tb-row tb-bottom">
+          <span class="tb-label">Время суток <small>ваше</small></span>
+          <input id="timeSlider" class="range range-time" type="range" min="0" max="1439" step="5" value="720" aria-label="Время суток">
+          <b id="timeValue">12:00</b>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel" id="panel">
+      <div class="search-block">
+        <div class="search" id="searchA" data-for="A">
+          <span class="search-dot dot-a"></span>
+          <input id="inputA" type="search" placeholder="Город A — начните вводить название" autocomplete="off" spellcheck="false">
+          <div class="results" hidden></div>
+        </div>
+        <div class="search" id="searchB" data-for="B" hidden>
+          <span class="search-dot dot-b"></span>
+          <input id="inputB" type="search" placeholder="Город B — для сравнения" autocomplete="off" spellcheck="false">
+          <div class="results" hidden></div>
+        </div>
+        <button id="compareBtn" class="btn btn-wide" type="button">＋ Сравнить с другим городом</button>
+      </div>
+
+      <div class="cards" id="cards">
+        <article class="card card-a" id="cardA"></article>
+        <article class="card card-b" id="cardB" hidden></article>
+      </div>
+      <section class="chart-section">
+        <div class="chart-head">
+          <h2>Длина светового дня</h2>
+          <span class="chart-legend" id="chartLegend"></span>
+        </div>
+        <div class="chart" id="chart"></div>
+        <p class="chart-note">Тяните по графику, чтобы менять день. Клик по точке на графике = выбор даты.</p>
+      </section>
+
+      <footer class="panel-foot">
+        <p>Время показано в вашем часовом поясе: <b id="tzName">—</b>.</p>
+        <p>«Темнеет» / «Светлеет» — конец и начало гражданских сумерек (Солнце ниже 6° под горизонтом).
+        Расчёт по алгоритмам NOAA, точность ±1–2 минуты.</p>
+        <p>Освещение глобуса настоящее: день и ночь, терминатор и полоса сумерек на выбранный момент.</p>
+        <p class="credits">Города — <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0),
+        контуры стран — <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a>.</p>
+      </footer>
+    </aside>
+  </main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
